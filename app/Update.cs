@@ -99,14 +99,51 @@ namespace CuidaTuBateria
             }
         }
 
-        // Asks GitHub. Returns an offer only for a newer, correctly signed version; null otherwise.
+        static string LatestTagFromRedirect()
+        {
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+            var rq = (HttpWebRequest)WebRequest.Create("https://github.com/" + Repo + "/releases/latest");
+            rq.UserAgent = "CuidaTuBateria/" + Current;
+            rq.Timeout = 20000; rq.ReadWriteTimeout = 30000;
+            rq.AllowAutoRedirect = false;
+            using (var rs = (HttpWebResponse)rq.GetResponse())
+            {
+                string loc = rs.Headers["Location"];
+                if (string.IsNullOrEmpty(loc)) return null;
+                var m = Regex.Match(loc, "/releases/tag/v?(\\d+\\.\\d+\\.\\d+)$");
+                return m.Success ? m.Groups[1].Value : null;
+            }
+        }
+
+        // Asks GitHub without hitting the rate-limited REST API (follows the public /releases/latest
+        // redirect and reads firma.txt directly). Returns an offer only for a newer, signed version.
         public static UpdateOffer Check()
         {
             string key = PublicKey();
             if (string.IsNullOrEmpty(key)) return null;
-            string json = Encoding.UTF8.GetString(Get("https://api.github.com/repos/" + Repo + "/releases/latest", 1 << 20));
-            var o = Parse(json, Current);
-            if (o == null) return null;
+            UpdateOffer o = null;
+            string v3 = LatestTagFromRedirect();
+            if (v3 != null)
+            {
+                var ver = new Version(v3);
+                if (ver <= Current) return null;
+                string exeName = "CuidaTuBateriaSetup-" + v3 + ".exe";
+                string baseUrl = "https://github.com/" + Repo + "/releases/download/v" + v3 + "/";
+                o = new UpdateOffer
+                {
+                    Ver = ver,
+                    Text = ver.Build == 0 ? ver.ToString(2) : v3,
+                    ExeName = exeName,
+                    ExeUrl = baseUrl + exeName,
+                    FirmaUrl = baseUrl + "firma.txt",
+                };
+            }
+            else
+            {
+                string json = Encoding.UTF8.GetString(Get("https://api.github.com/repos/" + Repo + "/releases/latest", 1 << 20));
+                o = Parse(json, Current);
+                if (o == null) return null;
+            }
             string firma = Encoding.UTF8.GetString(Get(o.FirmaUrl, 16384));
             return Accept(o, firma, key) ? o : null;
         }

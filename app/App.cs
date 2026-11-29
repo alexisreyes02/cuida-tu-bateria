@@ -21,7 +21,7 @@ namespace CuidaTuBateria
 {
     internal static class Program
     {
-        public const string Version = "6.4";
+        public const string Version = "6.5";
         public const string SourceUrl = "github.com/alexisreyes02/cuida-tu-bateria";
         public const string ExitEventName = "CuidaTuBateria.Exit.RP";
 
@@ -263,7 +263,7 @@ namespace CuidaTuBateria
 #endif
         readonly NotifyIcon tray = new NotifyIcon();
         readonly ContextMenuStrip menu = new ContextMenuStrip();
-        ToolStripMenuItem miOpen, miMine, miAuto, miApagon, miLang, miLangAuto, miLangEs, miLangEn, miExit, miUpdates, miUpgrade, miTheme, miThemeAuto, miThemeDark, miThemeLight;
+        ToolStripMenuItem miOpen, miMine, miAuto, miApagon, miLang, miLangAuto, miLangEs, miLangEn, miExit, miCheckNow, miUpdates, miUpgrade, miTheme, miThemeAuto, miThemeDark, miThemeLight;
         readonly Icon icRest;
         readonly Icon[] fxCharge, fxUnplug, fxPlug;
         const int Frames = 12;
@@ -277,10 +277,12 @@ namespace CuidaTuBateria
         readonly bool startHidden;
 
         // hit areas
-        Hit hMin, hClose, hTabNow, hTabMine, hUpMinus, hUpPlus, hLoMinus, hLoPlus, hAuto, hNotify, hApagon, hAlways, hImage, hReport, hIntroOk, hIntroKeep, hAbout, hAboutClose, hAskYes, hAskNo, hUpgrade;
+        Hit hMin, hClose, hTabNow, hTabMine, hUpMinus, hUpPlus, hLoMinus, hLoPlus, hAuto, hNotify, hApagon, hAlways, hImage, hReport, hIntroOk, hIntroKeep, hAbout, hAboutClose, hAskYes, hAskNo, hUpgrade, hCheckNow;
         bool about;              // the "Acerca de" panel is open
         volatile UpdateOffer offer;   // a newer, signed version waiting for one click
         volatile bool updateBusy;     // asking GitHub or downloading right now
+        bool lastCheckFailed;         // last check could not reach GitHub
+        bool balloonIsUpdate;         // only an update balloon opens the upgrade on click
         int focus = -1;          // keyboard focus, index into hits
         bool showFocus;
 
@@ -554,6 +556,7 @@ namespace CuidaTuBateria
             hAskYes = new Hit(new RectangleF(W - 330, H - 128, 190, 40), delegate { SetUpdates(true); }, "updates-yes");
             hAskNo = new Hit(new RectangleF(W - 500, H - 128, 160, 40), delegate { SetUpdates(false); }, "updates-no");
             hUpgrade = new Hit(new RectangleF(W - 300, H - 38, 272, 28), StartUpgrade, "upgrade");
+            hCheckNow = new Hit(new RectangleF(W - 140, H - 38, 112, 28), CheckUpdatesNow, "check-now");
         }
 
         void BuildHits()
@@ -580,6 +583,7 @@ namespace CuidaTuBateria
                 else { hits.Add(hImage); hits.Add(hReport); }
                 hits.Add(hAbout);
                 if (offer != null) hits.Add(hUpgrade);
+                else if (!updateBusy) hits.Add(hCheckNow);
                 hits.Add(hMin); hits.Add(hClose);
             }
             if (focus >= hits.Count) focus = hits.Count - 1;
@@ -607,13 +611,23 @@ namespace CuidaTuBateria
             if (on) { cfg.UpdateCheckedUtc = 0; MaybeCheckUpdates(true); }
         }
 
-        // Once a day, on a background thread, never in the first two minutes after Windows starts the app.
-        void MaybeCheckUpdates(bool now)
+        void CheckUpdatesNow()
         {
-            if (cfg.Updates != "si" || updateBusy || offer != null) return;
-            if (!now && clock.Elapsed.TotalMinutes < 2) return;
-            if (DateTime.UtcNow.Ticks - cfg.UpdateCheckedUtc < TimeSpan.TicksPerDay) return;
+            if (updateBusy) return;
+            if (offer != null) { StartUpgrade(); return; }
+            cfg.UpdateCheckedUtc = 0;
+            lastCheckFailed = false;
+            MaybeCheckUpdates(true, true);
+        }
+
+        // Once a day, on a background thread, never in the first two minutes after Windows starts the app.
+        void MaybeCheckUpdates(bool now, bool manual = false)
+        {
+            if ((!manual && cfg.Updates != "si") || updateBusy || offer != null) return;
+            if (!now && !manual && clock.Elapsed.TotalMinutes < 2) return;
+            if (!manual && DateTime.UtcNow.Ticks - cfg.UpdateCheckedUtc < TimeSpan.TicksPerDay) return;
             updateBusy = true;
+            BuildHits(); Invalidate();
             ThreadPool.QueueUserWorkItem(delegate
             {
                 UpdateOffer o = null; bool ok = true;
@@ -623,11 +637,20 @@ namespace CuidaTuBateria
                     BeginInvoke(new Action(delegate
                     {
                         updateBusy = false;
+                        lastCheckFailed = !ok;
                         // A failed check (no internet, a blackout) is tried again in an hour, not tomorrow.
                         cfg.UpdateCheckedUtc = ok ? DateTime.UtcNow.Ticks : DateTime.UtcNow.AddHours(-23).Ticks;
                         cfg.Save();
-                        if (o == null) return;
-                        offer = o; BuildHits(); MenuTexts(); Invalidate();
+                        if (o == null)
+                        {
+                            BuildHits(); MenuTexts(); Invalidate();
+                            if (manual)
+                                Note(ok
+                                    ? L.T("Al día, versión " + Program.Version + ".", "Up to date, version " + Program.Version + ".")
+                                    : L.T("Sin internet, pruebo de nuevo en una hora.", "No internet, I will try again in an hour."));
+                            return;
+                        }
+                        offer = o; balloonIsUpdate = true; BuildHits(); MenuTexts(); Invalidate();
                         tray.ShowBalloonTip(15000, L.T("Hay una versión nueva", "A new version is ready"),
                             L.T("Cuida tu Batería " + o.Text + " está lista. Toca aquí y la instalo; tus ajustes y tu historial se quedan.",
                                 "Cuida tu Batería " + o.Text + " is ready. Click here and I will install it; your settings and history stay."), ToolTipIcon.Info);
@@ -635,6 +658,23 @@ namespace CuidaTuBateria
                 }
                 catch { updateBusy = false; }
             });
+        }
+
+        string UpdateFooterStatus()
+        {
+            if (updateBusy) return L.T("Buscando versión nueva...", "Checking for updates...");
+            if (lastCheckFailed) return L.T("Sin internet, pruebo en una hora", "No internet, I will try again in an hour");
+            if (cfg.UpdateCheckedUtc > 0)
+            {
+                int mins = Math.Max(0, (int)(DateTime.UtcNow - new DateTime(cfg.UpdateCheckedUtc, DateTimeKind.Utc)).TotalMinutes);
+                string ago = mins < 1 ? L.T("hace un momento", "just now")
+                    : mins < 60 ? L.T("hace " + mins + " min", mins + " min ago")
+                    : L.T("hace " + (mins / 60) + " h", (mins / 60) + (mins / 60 == 1 ? " hour ago" : " hours ago"));
+                return L.T("Al día, v" + Program.Version + " · Revisé " + ago, "Up to date, v" + Program.Version + " · Checked " + ago);
+            }
+            return cfg.Updates == "si"
+                ? L.T("Al día, v" + Program.Version, "Up to date, v" + Program.Version)
+                : L.T("Sin conexión automática", "Automatic check off");
         }
 
         void StartUpgrade()
@@ -815,15 +855,17 @@ namespace CuidaTuBateria
             ApplyMenuTheme();
             miAbout = new ToolStripMenuItem();
             miAbout.Click += delegate { about = true; BuildHits(); Reveal(); };
+            miCheckNow = new ToolStripMenuItem();
+            miCheckNow.Click += delegate { CheckUpdatesNow(); };
             miUpdates = new ToolStripMenuItem();
             miUpdates.Click += delegate { SetUpdates(cfg.Updates != "si"); };
             miUpgrade = new ToolStripMenuItem { Visible = false };
             miUpgrade.Font = new Font(menu.Font, FontStyle.Bold);
             miUpgrade.Click += delegate { StartUpgrade(); };
-            tray.BalloonTipClicked += delegate { if (offer != null) StartUpgrade(); };
+            tray.BalloonTipClicked += delegate { if (balloonIsUpdate && offer != null) { balloonIsUpdate = false; StartUpgrade(); } };
             miExit = new ToolStripMenuItem();
             miExit.Click += delegate { ExitNow(); };
-            menu.Items.AddRange(new ToolStripItem[] { miOpen, miMine, new ToolStripSeparator(), miApagon, miAlways, miAuto, miLang, miTheme, new ToolStripSeparator(), miUpgrade, miUpdates, miAbout, miExit });
+            menu.Items.AddRange(new ToolStripItem[] { miOpen, miMine, new ToolStripSeparator(), miApagon, miAlways, miAuto, miLang, miTheme, new ToolStripSeparator(), miUpgrade, miCheckNow, miUpdates, miAbout, miExit });
             menu.Opening += delegate { autoOn = Autorun.IsOn(); MenuTexts(); };
             MenuTexts();
             tray.ContextMenuStrip = menu;
@@ -852,7 +894,9 @@ namespace CuidaTuBateria
             miThemeLight.Text = L.T("Día (claro)", "Day (light)");
             miThemeAuto.Checked = cfg.Tema == "auto"; miThemeDark.Checked = cfg.Tema == "oscuro"; miThemeLight.Checked = cfg.Tema == "claro";
             miAbout.Text = L.T("Acerca de", "About");
-            miUpdates.Text = L.T("Buscar versiones nuevas", "Check for new versions");
+            miCheckNow.Text = updateBusy ? L.T("Buscando versión nueva...", "Checking for updates...") : L.T("Buscar actualización ahora", "Check for update now");
+            miCheckNow.Enabled = !updateBusy;
+            miUpdates.Text = L.T("Buscar solas cada día", "Check automatically each day");
             miUpdates.Checked = cfg.Updates == "si";
             var o = offer;
             miUpgrade.Visible = o != null;
@@ -1307,14 +1351,15 @@ namespace CuidaTuBateria
             using (var b = new SolidBrush(Theme.Dim))
             {
                 g.DrawString("Reyes Project  |  v" + Program.Version, Theme.Small, b, 28, H - 32);
-                if (offer == null || intro || about || AskingUpdates)
-                    g.DrawString(cfg.Updates == "si"
-                        ? L.T("Nada tuyo sale de esta laptop. Solo le pregunto a GitHub si hay versión nueva.", "Nothing of yours leaves this laptop. I only ask GitHub whether there is a new version.")
-                        : L.T("Nada sale de esta laptop: la app no se conecta a internet.", "Nothing leaves this laptop: the app does not go online."), Theme.Small, b, W - 28, H - 32, FarFmt);
+                if (offer == null && !intro && !about && !AskingUpdates)
+                    g.DrawString(UpdateFooterStatus(), Theme.Small, b, W - 148, H - 32, FarFmt);
             }
             if (offer != null && !intro && !about && !AskingUpdates)
                 using (var b = new SolidBrush(hUpgrade.Hover ? Theme.GoldSoft : Theme.Gold))
-                    g.DrawString(L.T("Versión " + offer.Text + " lista: actualizar", "Version " + offer.Text + " ready: update"), Theme.Btn, b, W - 28, H - 33, FarFmt);
+                    g.DrawString(L.T("Versión " + offer.Text + " lista: actualizar", "Version " + offer.Text + " is ready: update"), Theme.Btn, b, W - 28, H - 33, FarFmt);
+            else if (!updateBusy && !intro && !about && !AskingUpdates)
+                using (var b = new SolidBrush(hCheckNow.Hover ? Theme.GoldSoft : Theme.Gold))
+                    g.DrawString(L.T("Buscar ahora", "Check now"), Theme.Small, b, W - 28, H - 32, FarFmt);
             if (!intro && !about)
                 using (var b = new SolidBrush(hAbout.Hover ? Theme.GoldSoft : Theme.Gold))
                     g.DrawString(L.T("Acerca de", "About"), Theme.Small, b, hAbout.R.X + 6, H - 32);
@@ -1592,7 +1637,7 @@ namespace CuidaTuBateria
             {
                 val = L.P(hp);
                 col = hp >= 80 ? Theme.GoldSoft : (hp >= 60 ? Theme.Gold : Theme.Ember);
-                verdict = Txt.Verdict(hp) + (h.Estimated ? L.T(" (estimado)", " (estimate)") : "");
+                verdict = Txt.Verdict(hp) + (h.Estimated ? L.T(" (estimado)", " (estimated)") : "");
             }
             else { val = hp == -2 ? "..." : "n/d"; col = Theme.Dim; verdict = hp == -2 ? (noBattery ? "" : L.T("midiendo", "measuring")) : L.T("sin dato de fábrica", "no factory figure"); }
             using (var b = new SolidBrush(col))
@@ -1786,8 +1831,8 @@ namespace CuidaTuBateria
                 L.T("Licencia GPL-3.0 o posterior. Se ofrece gratis y tal cual, sin garantía de ningún tipo. El código fuente está en " + Program.SourceUrl + ".",
                     "Licensed under GPL-3.0 or later. Offered free and as is, with no warranty of any kind. The source code is at " + Program.SourceUrl + "."));
             y = IntroPara(g, r, y, L.T("Tu privacidad.", "Your privacy."),
-                L.T("No envía tus datos a nadie. Tus ajustes, tu uso y la salud de la batería se guardan solo en esta laptop, y al desinstalar decides si se quedan. Si aceptaste buscar versiones nuevas, una vez al día le pregunta a GitHub cuál es la última; nada más.",
-                    "It sends your data to no one. Your settings, your usage and your battery's health stay on this laptop, and when you uninstall you decide whether they stay. If you agreed to check for new versions, once a day it asks GitHub which one is the latest; nothing else."));
+                L.T("Tus ajustes, tu uso y la salud de la batería se guardan solo en esta laptop, y al desinstalar decides si se quedan. Al buscar versiones nuevas, GitHub ve tu dirección de internet y la versión que tienes. No enviamos nada más.",
+                    "Your settings, your usage and your battery's health stay on this laptop, and when you uninstall you decide whether they stay. When it checks for new versions, GitHub can see your internet address and the version you have. Nothing else is sent."));
             y = IntroPara(g, r, y, L.T("Marcas y cifras.", "Brands and figures."),
                 L.T("Las cifras de salud y autonomía son estimaciones. Reyes Project no está afiliado a Lenovo, ASUS, Dell, Samsung, Acer, HP ni Microsoft; sus nombres son marcas de sus dueños y se usan solo para decir dónde está cada ajuste. Letras: Literata e IBM Plex Sans, licencia SIL OFL 1.1.",
                     "Health and battery-life figures are estimates. Reyes Project is not affiliated with Lenovo, ASUS, Dell, Samsung, Acer, HP or Microsoft; their names are their owners' trademarks, used only to say where each setting is. Typefaces: Literata and IBM Plex Sans, SIL OFL 1.1."));

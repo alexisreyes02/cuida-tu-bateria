@@ -298,18 +298,18 @@ namespace CuidaTuBateria
             string title, msg;
             if (resolved)
             {
-                title = kind == ToastKind.Unplug ? L.T("Eso es, mi pana.", "There you go, friend.") : L.T("Ahí va cargando.", "Charging now.");
+                title = kind == ToastKind.Unplug ? L.T("Listo, desconectada.", "Unplugged, all set.") : L.T("Ahí va cargando.", "Charging now.");
                 msg = kind == ToastKind.Unplug ? L.T("Batería contenta. Ya puedes volver a olvidarte de ella.", "Happy battery. You can forget about it again.")
                                                : L.T("Llegaste a tiempo. Ya puedes volver a olvidarte de ella.", "Just in time. You can forget about it again.");
             }
             else if (kind == ToastKind.Unplug)
             {
-                title = L.T("¡Oye, desconecta esa vaina!", "Hey, unplug that thing!");
-                msg = L.T("Ya llegó a " + L.P(pct) + ". Desconéctala y deja que la batería respire.", "It reached " + L.P(pct) + ". Pull the plug and let the battery breathe.");
+                title = L.T("Ya llegó a " + L.P(pct) + ".", "It reached " + L.P(pct) + ".");
+                msg = L.T("Puedes desconectar el cargador y dejar que la batería respire.", "You can unplug the charger and let the battery breathe.");
             }
             else
             {
-                title = L.T("¡Oye, conecta el cargador!", "Hey, plug in the charger!");
+                title = L.T("Hora de conectar el cargador.", "Time to plug in the charger.");
                 msg = L.T("Le queda " + L.P(pct) + (string.IsNullOrEmpty(left) ? ". Conéctala antes de que se apague." : ", unos " + left + " con tu uso. Conéctala."),
                           L.P(pct) + " left" + (string.IsNullOrEmpty(left) ? ". Plug it in before it shuts down." : ", about " + left + " at your pace. Plug it in."));
             }

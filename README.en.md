@@ -25,7 +25,7 @@ I once brought a Canaima school laptop back from the dead. This app warns you in
 - On Sunday evenings, a short summary of your week. No scolding.
 - Works with the keyboard (Tab, Enter, Esc), in Spanish and English, and stays sharp on any screen.
 - Two faces: night (dark) and day (light), or whatever Windows uses. Choose it from the bolt menu, under Theme.
-- If you agree, it tells you when a new version is out and updates with one click, keeping your settings.
+- If you agree, it tells you when a new version is out and updates with one click, keeping your settings. You can also click **Check now** in the window footer or from the tray menu.
 
 ## What it does not do
 
@@ -86,7 +86,7 @@ The app lands in `build/app` and the installer in `build/installer`, and the scr
 
 ## Privacy, warranty and trademarks
 
-Cuida tu Batería sends no data to anyone: your settings, your usage log and your battery's health stay on your laptop, and you can delete them at any time. The first time you open it, it asks whether it should check for new versions. If you say yes, once a day it asks GitHub which version is the latest published one, and it only installs versions signed with Reyes Project's key. You can change this any time from the tray menu.
+Cuida tu Batería keeps your settings, your usage log and your battery's health on your laptop only, and you can delete them at any time. The first time you open it, it asks whether it should check for new versions. When it checks for new versions, GitHub can see your internet address and the version you have. Nothing else is sent, and the app only installs versions verified with the Reyes Project key. You can change this any time from the tray menu.
 
 It is offered free and as is, with no warranty of any kind, under the GPL-3.0-or-later license. Health and battery-life figures are estimates.
 

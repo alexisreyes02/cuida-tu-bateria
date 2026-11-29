@@ -51,7 +51,17 @@ namespace RP
                 Directory.CreateDirectory(dir);
                 string f = Path.Combine(dir, "errores.log");
                 if (File.Exists(f) && new FileInfo(f).Length > 100000) File.Delete(f);
-                File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + "  " + where + "  " + (ex == null ? "" : ex.GetType().Name + ": " + ex.Message) + "\n");
+                string detail = "";
+                if (ex != null)
+                {
+                    detail = ex.GetType().Name + ": " + ex.Message;
+                    if (!string.IsNullOrEmpty(ex.StackTrace))
+                    {
+                        var frames = ex.StackTrace.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                        if (frames.Length > 0) detail += " | " + frames[0].Trim();
+                    }
+                }
+                File.AppendAllText(f, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + "  " + where + "  " + detail + "\n");
             }
             catch { }
         }

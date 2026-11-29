@@ -25,7 +25,7 @@ Una vez reviví una canaimita que estaba súper muerta. Esta app te avisa a tiem
 - Los domingos en la tarde, un resumen corto de tu semana. Sin regaños.
 - Se maneja con el teclado (Tab, Enter, Esc), está en español y en inglés, y se ve nítida en cualquier pantalla.
 - Dos caras: noche (oscura) y día (clara), o la que tenga Windows. Se elige en el menú del rayito, en Tema.
-- Si aceptas, te avisa cuando sale una versión nueva y se actualiza con un toque, sin perder tus ajustes.
+- Si aceptas, te avisa cuando sale una versión nueva y se actualiza con un toque, sin perder tus ajustes. Además puedes pulsar **Buscar ahora** en el pie de la ventana o desde la bandeja.
 
 ## Qué no hace
 
@@ -93,7 +93,7 @@ Deja la app en `build/app` y el instalador en `build/installer`, e imprime el SH
 
 ## Privacidad, garantía y marcas
 
-Cuida tu Batería no envía datos a nadie: tus ajustes, tu registro de uso y la salud de la batería se guardan solo en tu laptop, y puedes borrarlos cuando quieras. La primera vez que la abres te pregunta si quieres que busque versiones nuevas. Si dices que sí, una vez al día le pregunta a GitHub cuál es la última versión publicada, y solo instala las que vienen firmadas con la llave de Reyes Project. Lo cambias cuando quieras en el menú de la bandeja.
+Cuida tu Batería guarda tus ajustes, tu registro de uso y la salud de la batería solo en tu laptop, y puedes borrarlos cuando quieras. La primera vez que la abres te pregunta si quieres que busque versiones nuevas. Si aceptas (o pulsas Buscar ahora), GitHub ve tu dirección de internet y la versión que tienes; no enviamos nada más, y la app solo instala versiones verificadas con la llave de Reyes Project. Lo cambias cuando quieras en el menú de la bandeja.
 
 Se ofrece gratis y tal cual, sin garantía de ningún tipo, según la licencia GPL-3.0 o posterior. Las cifras de salud y autonomía son estimaciones.
 

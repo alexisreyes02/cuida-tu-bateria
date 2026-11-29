@@ -57,7 +57,7 @@ namespace CuidaTuBateriaSetup
     internal sealed class SetupForm : Form
     {
         const int W = 760, H = 480;
-        const string Version = "6.4";
+        const string Version = "6.5";
         static readonly Font F38 = Fonts.Serif(38f);
         static readonly Font F30 = Fonts.Serif(30f);
         const string AppName = "Cuida tu Batería";
@@ -349,16 +349,33 @@ namespace CuidaTuBateriaSetup
 
             step(L.T("Copiando los archivos", "Copying the files"), 0.34f);
             string target = Path.Combine(dir, ExeName);
+            string staging = target + ".new";
+            string backup = target + ".old";
+            // Atomic replacement (Bloque 2): write to .new first, move old to .old, swap in .new.
+            // If anything fails halfway, restore .old so the installed app is never left corrupted.
             Exception last = null;
             for (int i = 0; i < 6; i++)
             {
                 try
                 {
+                    TryDelete(staging);
                     using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.exe"))
-                    using (var f = File.Create(target)) s.CopyTo(f);
+                    using (var f = File.Create(staging)) s.CopyTo(f);
+                    TryDelete(backup);
+                    if (File.Exists(target)) File.Move(target, backup);
+                    try
+                    {
+                        File.Move(staging, target);
+                    }
+                    catch
+                    {
+                        if (!File.Exists(target) && File.Exists(backup)) try { File.Move(backup, target); } catch { }
+                        throw;
+                    }
+                    TryDelete(backup);
                     last = null; break;
                 }
-                catch (Exception ex) { last = ex; Thread.Sleep(500); }
+                catch (Exception ex) { last = ex; TryDelete(staging); Thread.Sleep(500); }
             }
             if (last != null) throw last;
             string unin = Path.Combine(dir, UninstName);
@@ -445,18 +462,19 @@ namespace CuidaTuBateriaSetup
             catch (Exception ex) { Log.Write("silent", ex); return 1; }
         }
 
-        // Windows speaks English in its error messages. Say what happened in plain words first.
+        // Windows speaks English in its error messages. Say what happened in plain words plus the real cause.
         static string Friendly(Exception ex)
         {
+            string cause = ex == null ? "" : " (" + ex.GetType().Name + ": " + ex.Message + ")";
             if (ex is UnauthorizedAccessException)
-                return L.T("No pude terminar: Windows no me deja escribir en esa carpeta. Usa la que viene marcada, que es tuya y no pide permisos.",
-                           "I could not finish: Windows will not let me write in that folder. Use the suggested one, which is yours and needs no permissions.");
+                return L.T("No pude escribir en esa carpeta. Usa la sugerida, que es tuya y no pide permisos.",
+                           "I could not write to that folder. Use the suggested one, which is yours and needs no permissions.") + cause;
             if (ex is IOException && ex.Message.IndexOf("space", StringComparison.OrdinalIgnoreCase) >= 0)
-                return L.T("No pude terminar: el disco está lleno. Libera un poco de espacio e intenta de nuevo.", "I could not finish: the disk is full. Free some space and try again.");
+                return L.T("No pude terminar: el disco está lleno. Libera espacio e intenta de nuevo.", "I could not finish: the disk is full. Free some space and try again.");
             if (ex is IOException)
-                return L.T("No pude terminar: un archivo está en uso. Cierra Cuida tu Batería desde la bandeja e intenta de nuevo.",
-                           "I could not finish: a file is in use. Close Cuida tu Batería from the tray and try again.");
-            return L.T("No pude terminar. Windows dijo: ", "I could not finish. Windows said: ") + ex.Message;
+                return L.T("No pude reemplazar un archivo porque está en uso. Cierra Cuida tu Batería desde la bandeja e intenta de nuevo.",
+                           "I could not replace a file because it is in use. Close Cuida tu Batería from the tray and try again.") + cause;
+            return L.T("No pude terminar.", "I could not finish.") + cause;
         }
 
         static void Link(string lnk, string target, string workDir)
