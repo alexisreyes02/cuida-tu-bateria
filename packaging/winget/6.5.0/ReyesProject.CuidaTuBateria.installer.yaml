@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+# SHA-256 verificado directamente contra SHA256.txt del release oficial v6.5.0 compilado por GitHub Actions.
+PackageIdentifier: ReyesProject.CuidaTuBateria
+PackageVersion: 6.5.0
+MinimumOSVersion: 10.0.0.0
+InstallerType: exe
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+InstallerSwitches:
+  Silent: /silent
+  SilentWithProgress: /silent
+UpgradeBehavior: install
+ProductCode: CuidaTuBateria
+Installers:
+  - Architecture: neutral
+    InstallerUrl: https://github.com/alexisreyes02/cuida-tu-bateria/releases/download/v6.5.0/CuidaTuBateriaSetup-6.5.0.exe
+    InstallerSha256: EF221763612AF8EFEA85F3B8C8F06DDA06CF25D35F533D3CD1869E472F534DCE
+ManifestType: installer
+ManifestVersion: 1.12.0
